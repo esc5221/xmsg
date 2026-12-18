@@ -3,6 +3,7 @@
 // because Claude answers (receipts, SendMessage replies) only the process that
 // wrote the frame.
 import { existsSync, unlinkSync, writeFileSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
 import { spawn } from 'node:child_process'
 import { ensureHome, loadConfig } from './config.js'
 import { Store, FINAL } from './store.js'
@@ -51,6 +52,16 @@ export class Daemon {
   }
 
   async start() {
+    // Autostart and the service manager may race. Hold a separate SQLite file
+    // lock for the daemon lifetime, before unlinking the socket or polling the
+    // shared queue. The OS releases the lock even on SIGKILL.
+    this.owner = new DatabaseSync(`${this.paths.db}.owner`)
+    try { this.owner.exec('BEGIN EXCLUSIVE') } catch (e) {
+      this.owner.close()
+      this.store.close()
+      if (e.errcode === 5) throw new Error('another xmsgd owns this XMSG_HOME')
+      throw e
+    }
     if (existsSync(this.paths.control)) unlinkSync(this.paths.control)
     this.control = serve(this.paths.control, req => this.handle(req))
     writeFileSync(this.paths.pid, String(process.pid))
@@ -70,6 +81,7 @@ export class Daemon {
     try { unlinkSync(this.paths.control) } catch {}
     try { unlinkSync(this.paths.pid) } catch {}
     this.store.close()
+    this.owner.close()
   }
 
   async sessions(fresh = false) {

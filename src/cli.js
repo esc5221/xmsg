@@ -22,7 +22,9 @@ export async function daemonCall(req, { autostart = true } = {}) {
   spawn(process.execPath, [BIN, 'daemon'], { detached: true, stdio: ['ignore', out, out] }).unref()
   for (let i = 0; i < 50; i++) {
     await sleep(100)
-    try { await request(p.control, { op: 'ping' }, 1000); return await request(p.control, req) } catch {}
+    try { await request(p.control, { op: 'ping' }, 1000) } catch { continue }
+    // A send may already have reached its target even if its response times out.
+    return request(p.control, req)
   }
   throw new Error(`xmsgd did not start; see ${p.log}`)
 }

@@ -185,3 +185,16 @@ test('peers list each other over http without paths', async () => {
   assert.ok(Array.isArray(r.peers[0].sessions))
   for (const s of r.peers[0].sessions) assert.equal(s.cwd, undefined)
 })
+
+
+test('a second daemon cannot take over the live socket or poll the same queue', async () => {
+  const a = await daemon('solo', {})
+  const before = await a.call({ op: 'ping' })
+  const second = spawn(process.execPath, [BIN, 'daemon'], {
+    env: { ...process.env, HOME: a.h, XMSG_HOME: a.h }, stdio: 'ignore', timeout: 3000,
+  })
+  assert.equal(await new Promise(resolve => second.once('exit', resolve)), 1)
+  assert.equal((await a.call({ op: 'ping' })).pid, before.pid)
+  const sent = await a.call({ op: 'send', env: { XMSG_FROM: 'sender' }, to: 'cli:dest', body: 'once' })
+  assert.equal((await a.call({ op: 'show', id: sent.id })).message.attempts, 1)
+})
