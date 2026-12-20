@@ -26,8 +26,8 @@ const log = (...a) => console.log(new Date().toISOString(), ...a)
 // machine comes from the transport (http key / ssh login), never the payload.
 export function remoteRequest(op, payload, machine) {
   if (!['deliver', 'status', 'ls'].includes(op)) throw new Error(`unknown remote op ${op}`)
-  const { id, from, replyTo, to, body, status, detail } = payload || {}
-  return { id, from, replyTo, to, body, status, detail, op: `remote-${op}`, machine }
+  const { id, from, replyTo, to, body, status, detail, quiet } = payload || {}
+  return { id, from, replyTo, to, body, status, detail, quiet: quiet === true, op: `remote-${op}`, machine }
 }
 
 export class Daemon {
