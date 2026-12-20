@@ -1,5 +1,6 @@
 // Who is reachable on this machine right now. Nothing registers with xmsg
 // except omp; Claude and Codex sessions are read from their own state.
+import * as ompweb from './adapters/ompweb.js'
 import { userInfo } from 'node:os'
 import * as claude from './adapters/claude.js'
 import * as codex from './adapters/codex.js'
@@ -15,6 +16,13 @@ export async function listLocal(cfg, paths) {
       sessions.push({ kind: 'codex', name: t.name || `codex-${t.id.slice(-8)}`, id: t.id, cwd: t.cwd, status: t.status })
     }
   } catch (e) { codexError = e.message }
+  // Seat tasks whose omp is down (see adapters/ompweb.js); a running one is already listed by its inbox.
+  if (cfg.ompWebUrl) {
+    try {
+      const live = new Set(sessions.filter(s => s.kind === 'omp').map(s => s.name))
+      for (const t of await ompweb.listTasks(cfg.ompWebUrl)) if (!live.has(t.name)) sessions.push(t)
+    } catch {}
+  }
   return { sessions, codexError }
 }
 

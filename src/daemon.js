@@ -2,6 +2,7 @@
 // and the machine-to-machine transport. The CLI only talks to this process,
 // because Claude answers (receipts, SendMessage replies) only the process that
 // wrote the frame.
+import * as ompweb from './adapters/ompweb.js'
 import { existsSync, unlinkSync, writeFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { spawn } from 'node:child_process'
@@ -247,6 +248,11 @@ export class Daemon {
       if (s.kind === 'codex') {
         const res = await codex.deliver(s.id, notice, { clientMessageId: msg.id })
         return this.update(msg.id, 'delivered', { via: `codex:${res.via}`, detail: `turn ${res.turnId}` })
+      }
+      if (s.ompWeb) {
+        // Asleep: omp-web wakes it with this as the next prompt (a quiet message cannot wait inside a stopped omp).
+        await ompweb.deliver(this.cfg.ompWebUrl, s.no, notice)
+        return this.update(msg.id, 'delivered', { via: 'omp-web', detail: `#${s.no} started again` })
       }
       if (s.kind === 'omp') {
         await omp.deliver(s, { id: msg.id, text: notice, quiet: !!msg.quiet })

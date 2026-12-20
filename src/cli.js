@@ -73,6 +73,7 @@ const HELP = `xmsg — messages between running agent sessions (Claude Code, Cod
   xmsg daemon | start | stop | status
   xmsg service install|uninstall  keep xmsgd resident (launchd / systemd user)
   xmsg mcp                      MCP server (stdio) exposing send/ls/inbox/show
+  xmsg mcp --http=<host:port>   the same over http behind tailscale serve: caller = tailnet login, seat tasks only
 
 addresses: [machine/][claude:|codex:|omp:|ttym:|cli:]name   e.g. build, desktop/claude:review, ttym:%12`
 
@@ -252,7 +253,11 @@ export async function main(argv) {
       return
     }
 
-    case 'mcp': { const { runMcp } = await import('./mcp.js'); return runMcp(daemonCall, callerEnv) }
+    case 'mcp': {
+      const listen = flag(args, '--http', true)
+      const m = await import('./mcp.js')
+      return listen ? m.runMcpHttp(daemonCall, listen) : m.runMcp(daemonCall, callerEnv)
+    }
 
     default: throw new Error(`unknown command ${cmd}\n\n${HELP}`)
   }
