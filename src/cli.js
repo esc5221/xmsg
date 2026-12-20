@@ -53,6 +53,8 @@ function flag(args, name, takesValue = false) {
 const HELP = `xmsg — messages between running agent sessions (Claude Code, Codex, omp)
 
   xmsg send <to> <message…>     send; "-" reads the message from stdin
+                                --quiet: an omp target takes it into its next turn instead of starting one
+                                a * in <to> sends to every matching session (here and peers), quiet unless --wake
         --wait[=sec]            wait until delivered/held/failed (default 20s)
   xmsg ls [--all]               sessions on this machine (--all: and on every peer machine)
   xmsg whoami                   the address replies to you go to
@@ -81,10 +83,26 @@ export async function main(argv) {
 
     case 'send': {
       let wait = flag(args, '--wait')
+      const wake = flag(args, '--wake'), quietFlag = flag(args, '--quiet')
       const [to, ...rest] = args
       if (!to || !rest.length) throw new Error('usage: xmsg send <to> <message…>')
       const body = rest.length === 1 && rest[0] === '-' ? readFileSync(0, 'utf8') : rest.join(' ')
-      let r = await daemonCall({ op: 'send', env: callerEnv(), to, body })
+      // A `*` in the address sends to every session it matches, here and on peers (`xmsg ls --all`). Broadcasts are
+      // quiet unless --wake: an omp session takes them into its next turn instead of starting one.
+      if (to.includes('*')) {
+        const re = new RegExp('^' + to.split('*').map(x => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$')
+        const local = (await daemonCall({ op: 'ls' })).sessions.map(x => x.address)
+        const remote = (await daemonCall({ op: 'ls-peers' })).peers.flatMap(p => (p.sessions || []).map(x => x.address))
+        const hits = [...local, ...remote].filter(a => re.test(a) || re.test(a.replace(/^[^/]+\//, '')))
+        if (!hits.length) throw new Error(`no session matches ${to} (xmsg ls --all lists them)`)
+        for (const addr of hits) {
+          const r = await daemonCall({ op: 'send', env: callerEnv(), to: addr, body, quiet: !wake })
+          console.log(`${r.id.slice(0, 8)}  → ${r.to_addr || r.to}  ${r.status}${r.detail ? `  (${r.detail})` : ''}`)
+          if (['failed', 'refused', 'denied', 'dropped', 'expired'].includes(r.status)) process.exitCode = 1
+        }
+        return
+      }
+      let r = await daemonCall({ op: 'send', env: callerEnv(), to, body, quiet: !!quietFlag })
       if (wait) {
         const until = Date.now() + (wait === true ? 20 : Number(wait)) * 1000
         while (!FINAL.has(r.status) && r.status !== 'held' && Date.now() < until) {

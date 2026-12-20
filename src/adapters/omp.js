@@ -30,7 +30,7 @@ function connectPath(path) {
   throw new Error(`socket path too long to connect: ${path}`)
 }
 
-export function deliver(session, { id, text }, timeoutMs = 5000) {
+export function deliver(session, { id, text, quiet = false }, timeoutMs = 5000) {
   return new Promise((resolve, reject) => {
     const s = net.connect(connectPath(session.socket))
     let buf = ''
@@ -38,7 +38,7 @@ export function deliver(session, { id, text }, timeoutMs = 5000) {
     const timer = setTimeout(() => { s.destroy(); reject(Object.assign(new Error('omp inbox did not answer'), { maybeDelivered: written })) }, timeoutMs)
     s.setEncoding('utf8')
     s.once('error', e => { clearTimeout(timer); reject(e) })
-    s.once('connect', () => { s.write(JSON.stringify({ id, text }) + '\n'); written = true })
+    s.once('connect', () => { s.write(JSON.stringify({ id, text, ...(quiet && { quiet: true }) }) + '\n'); written = true })
     s.on('data', d => {
       buf += d
       const i = buf.indexOf('\n')

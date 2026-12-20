@@ -33,7 +33,9 @@ export default function xmsgInbox(pi: any) {
 					if (!line.trim()) continue;
 					try {
 						const m = JSON.parse(line);
-						pi.sendUserMessage(String(m.text), { deliverAs: "aside" });
+						// quiet (a broadcast): context for the next turn, without starting one in an idle session.
+						if (m.quiet) pi.sendMessage({ customType: "xmsg", content: String(m.text), display: true }, { deliverAs: "nextTurn" });
+						else pi.sendUserMessage(String(m.text), { deliverAs: "aside" });
 						sock.write(JSON.stringify({ ok: true, id: m.id }) + "\n");
 					} catch (e) {
 						sock.write(JSON.stringify({ ok: false, error: String(e) }) + "\n");

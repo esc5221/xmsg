@@ -107,7 +107,7 @@ export class Daemon {
       case 'send': {
         const { sessions } = await this.sessions()
         const me = caller(this.cfg, sessions, req.env || {})
-        return this.submit({ from: me.address, replyTo: me.replyTo, to: req.to, body: req.body })
+        return this.submit({ from: me.address, replyTo: me.replyTo, to: req.to, body: req.body, quiet: !!req.quiet })
       }
       case 'show': {
         const m = this.store.get(req.id) || this.store.find(req.id)
@@ -136,7 +136,7 @@ export class Daemon {
         try { if (req.replyTo && parseAddress(req.replyTo).machine === req.machine) replyTo = req.replyTo } catch {}
         const existing = this.store.get(req.id)
         if (existing) return { status: existing.status, detail: existing.detail }
-        return this.submit({ id: req.id, from: req.from, replyTo, to: req.to, body: req.body, origin: req.machine })
+        return this.submit({ id: req.id, from: req.from, replyTo, to: req.to, body: req.body, origin: req.machine, quiet: !!req.quiet })
       }
       // What a peer machine may see: addresses and status, no paths.
       case 'remote-ls': {
@@ -162,7 +162,7 @@ export class Daemon {
   }
 
   // Normalize the target, store the message, make the first delivery attempt.
-  async submit({ id, from, replyTo = null, to, body, origin = 'local' }) {
+  async submit({ id, from, replyTo = null, to, body, origin = 'local', quiet = false }) {
     if (!body || !String(body).trim()) throw new Error('empty message')
     const a = parseAddress(to)
     let target = { machine: a.machine || this.cfg.machine, kind: a.kind, name: a.name }
@@ -183,7 +183,7 @@ export class Daemon {
       }
     }
     const toAddr = `${target.machine}/${target.kind ? target.kind + ':' : ''}${target.name}`
-    const msg = this.store.create({ id, from, to: toAddr, body: String(body), origin, toId, replyTo: replyTo && replyTo !== from ? replyTo : null })
+    const msg = this.store.create({ id, from, to: toAddr, body: String(body), origin, toId, replyTo: replyTo && replyTo !== from ? replyTo : null, quiet })
     log('message', msg.id.slice(0, 8), from, '→', toAddr)
     // Two agents told to "answer via xmsg" can answer each other forever, and
     // Codex/omp (unlike Claude) do not throttle peers themselves.
@@ -249,7 +249,7 @@ export class Daemon {
         return this.update(msg.id, 'delivered', { via: `codex:${res.via}`, detail: `turn ${res.turnId}` })
       }
       if (s.kind === 'omp') {
-        await omp.deliver(s, { id: msg.id, text: notice })
+        await omp.deliver(s, { id: msg.id, text: notice, quiet: !!msg.quiet })
         return this.update(msg.id, 'delivered', { via: 'omp' })
       }
     } catch (e) {
@@ -315,7 +315,7 @@ export class Daemon {
   async toPeer(msg, machine) {
     const peer = this.cfg.peers[machine]
     if (!peer) return this.update(msg.id, 'failed', { detail: `unknown machine ${machine}; add it with xmsg peer add` })
-    const res = await callPeer(peer, 'deliver', { machine: this.cfg.machine, id: msg.id, from: msg.from_addr, replyTo: msg.reply_to, to: msg.to_addr, body: msg.body })
+    const res = await callPeer(peer, 'deliver', { machine: this.cfg.machine, id: msg.id, from: msg.from_addr, replyTo: msg.reply_to, to: msg.to_addr, body: msg.body, quiet: !!msg.quiet })
     const status = res.status === 'queued' ? 'sent' : res.status
     this.update(msg.id, status, { via: `peer:${machine}`, detail: res.detail ? `${machine}: ${res.detail}` : null })
   }

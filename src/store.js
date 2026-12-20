@@ -47,12 +47,14 @@ export class Store {
     // reply_to: where answers should go (an id-based address for agents).
     const cols = this.db.prepare('PRAGMA table_info(messages)').all().map(c => c.name)
     for (const c of ['to_id', 'reply_to']) if (!cols.includes(c)) this.db.exec(`ALTER TABLE messages ADD COLUMN ${c} TEXT`)
+    // quiet: an omp target takes it into its next turn instead of starting one (broadcasts).
+    if (!cols.includes('quiet')) this.db.exec('ALTER TABLE messages ADD COLUMN quiet INTEGER NOT NULL DEFAULT 0')
   }
 
-  create({ id = randomUUID(), from, to, body, origin = 'local', toId = null, replyTo = null }) {
+  create({ id = randomUUID(), from, to, body, origin = 'local', toId = null, replyTo = null, quiet = false }) {
     const now = Date.now()
-    this.db.prepare(`INSERT INTO messages (id, created, updated, from_addr, to_addr, body, status, origin, to_id, reply_to)
-      VALUES (?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?)`).run(id, now, now, from, to, body, origin, toId, replyTo)
+    this.db.prepare(`INSERT INTO messages (id, created, updated, from_addr, to_addr, body, status, origin, to_id, reply_to, quiet)
+      VALUES (?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?)`).run(id, now, now, from, to, body, origin, toId, replyTo, quiet ? 1 : 0)
     this.event(id, 'queued')
     return this.get(id)
   }
