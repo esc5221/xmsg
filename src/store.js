@@ -57,6 +57,15 @@ export class Store {
     return this.get(id)
   }
 
+  // Did the local session whose id starts with `id8` send to `addr` since `since`? Addresses compare by machine and
+  // name (a sender may have typed `gt/task-5` and the answer comes from `gt/omp:task-5`).
+  sentTo(id8, addr, since) {
+    const key = a => { const m = /^([^/]+)\/(?:[a-z]+:)?(.+)$/.exec(a || ''); return m ? `${m[1]}/${m[2]}` : a }
+    const want = key(addr)
+    return this.db.prepare(`SELECT to_addr FROM messages WHERE origin = 'local' AND created >= ? AND (reply_to LIKE ? OR from_addr LIKE ?)`)
+      .all(since, `%:${id8}`, `%${id8}%`).some(r => key(r.to_addr) === want)
+  }
+
   get(id) {
     const row = this.db.prepare('SELECT * FROM messages WHERE id = ?').get(id)
     return row ? { ...row } : null

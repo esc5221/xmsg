@@ -60,9 +60,10 @@ const HELP = `xmsg — messages between running agent sessions (Claude Code, Cod
   xmsg log [-n N]               recent messages and their status
   xmsg show <id>                one message with its full status trail
   xmsg approve|deny <id>        release or drop a message held here (from another machine into Codex/omp)
-  xmsg peer add <machine> ssh <host> [--cmd=<remote xmsg command>] [--trust]
-  xmsg peer add <machine> http <url> <key> [--trust]
+  xmsg peer add <machine> ssh <host> [--cmd=<remote xmsg command>] [--trust] [--reply-only]
+  xmsg peer add <machine> http <url> <key> [--trust] [--reply-only]
                                 --trust: deliver that machine's messages into Codex/omp without asking
+                                --reply-only: that machine's sessions reach a local session only after it wrote to them (7 days)
   xmsg peer ls | rm <machine>
   xmsg key                      print a new key for the http transport
   xmsg accept <machine> <key>   let <machine> deliver here over http with <key>
@@ -148,7 +149,7 @@ export async function main(argv) {
         return console.log(table(rows))
       }
       if (sub === 'rm') { delete cfg.peers[machine]; saveConfig(cfg); return console.log(`removed ${machine}`) }
-      const trust = flag(args, '--trust') ? { trust: 'deliver' } : {}
+      const trust = { ...(flag(args, '--trust') && { trust: 'deliver' }), ...(flag(args, '--reply-only') && { replyOnly: true }) }
       if (sub === 'add' && transport === 'ssh' && a) {
         const c = flag(args, '--cmd')
         cfg.peers[machine] = { transport: 'ssh', host: a, ...(typeof c === 'string' && { cmd: c }), ...trust }

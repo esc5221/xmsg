@@ -191,11 +191,22 @@ export class Daemon {
       this.update(msg.id, 'failed', { detail: missing })
     } else if (this.overLimit(from, toAddr)) {
       this.update(msg.id, 'failed', { detail: `rate limited: more than ${PAIR_LIMIT} messages from ${from} to ${toAddr} in a minute` })
+    } else if (this.notConnected(msg, target)) {
+      this.update(msg.id, 'denied', { detail: `not connected: ${target.name} has not sent to ${from} in the last ${this.cfg.peers[msg.origin].replyDays ?? 7} days` })
     } else if (this.needsHold(msg, target)) {
       this.update(msg.id, 'held', { via: 'xmsg-hold', detail: `from another machine; run: xmsg approve ${msg.id.slice(0, 8)}` })
     } else await this.attempt(msg)
     const cur = this.store.get(msg.id)
     return { id: cur.id, from: cur.from_addr, to: cur.to_addr, status: cur.status, detail: cur.detail, via: cur.via }
+  }
+
+  // A peer marked replyOnly can only answer: its message reaches a local session only when that session sent to the
+  // sender first (within replyDays, default 7). Used for a shared server whose agents work for other people.
+  notConnected(msg, target) {
+    const peer = this.cfg.peers[msg.origin]
+    if (msg.origin === 'local' || !peer?.replyOnly || target.machine !== this.cfg.machine) return false
+    if (!msg.to_id) return true
+    return !this.store.sentTo(msg.to_id.slice(0, 8), msg.from_addr, Date.now() - (peer.replyDays ?? 7) * 86400000)
   }
 
   // Codex and omp take injected text as if the user typed it, and often run

@@ -167,3 +167,16 @@ test('store remembers every name a session had', () => {
   assert.equal(m.to_id, 'A')
   assert.equal(m.reply_to, 'm/claude:A')
 })
+
+test('sentTo: a local session wrote to that address before (kind ignored, window respected)', async () => {
+  const { Store } = await import('../src/store.js')
+  const { mkdtempSync } = await import('node:fs')
+  const s = new Store(mkdtempSync('/tmp/xm-') + '/s.db')
+  s.create({ from: 'macpro/claude:seat-lead', to: 'gt/task-5', body: 'hi', replyTo: 'macpro/claude:abcd1234' })
+  assert.equal(s.sentTo('abcd1234', 'gt/omp:task-5', 0), true)
+  assert.equal(s.sentTo('abcd1234', 'gt/omp:task-6', 0), false)
+  assert.equal(s.sentTo('ffff0000', 'gt/omp:task-5', 0), false)
+  assert.equal(s.sentTo('abcd1234', 'gt/omp:task-5', Date.now() + 1000), false)
+  s.create({ from: 'gt/omp:task-7', to: 'macpro/claude:abcd1234', body: 'x', origin: 'gt' })
+  assert.equal(s.sentTo('abcd1234', 'gt/omp:task-7', 0), false)
+})
